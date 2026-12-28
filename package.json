@@ -1,0 +1,18 @@
+{
+  "name": "restock-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Checks Semilac's EL-Fil - 65W daily and alerts Discord on restocks.",
+  "scripts": {
+    "build": "bun --bun tsc",
+    "start": "bun dist/index.js",
+    "check": "bun --bun tsc --noEmit && bun --bun tsc -p tsconfig.test.json",
+    "test": "bun test",
+    "preview": "bun src/preview.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^7.0.2"
+  }
+}
