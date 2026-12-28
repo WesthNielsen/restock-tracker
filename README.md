@@ -40,6 +40,7 @@ polling cannot detect restocks that sell out again between checks.
 
 ```sh
 bun install --frozen-lockfile
+bunx playwright install --with-deps chromium
 bun run check
 bun test
 bun run build
@@ -47,9 +48,14 @@ bun run preview
 ```
 
 `preview` performs a live, read-only product check without credentials,
-notifications, or state changes. The monitor uses Shopify's public product JSON
-endpoint and validates product identity and variant availability rather than
-searching the page for stock text.
+notifications, or state changes. The monitor opens the public product page in
+Playwright's Chromium and reads its schema.org Product/Offer JSON-LD. It validates
+the product URL and explicit `InStock`/`OutOfStock` values rather than searching
+the page for stock text. The direct Shopify Ajax endpoint returned persistent
+HTTP 429 responses from both local and GitHub runners, whereas Chromium could
+load the product page. The workflow installs Chromium and its system libraries.
+Rate limits, verification pages, and unknown stock values still fail the check;
+they are never treated as a sold-out observation.
 
 To run the full monitor locally, set `DISCORD_WEBHOOK_URL`, `GITHUB_REPOSITORY`
 (`owner/repo`), `RESTOCK_GITHUB_TOKEN` (repository contents write access), and

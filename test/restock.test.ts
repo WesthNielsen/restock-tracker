@@ -8,7 +8,14 @@ import { isScheduleDue } from "../src/schedule.ts";
 import { createStore } from "../src/store.ts";
 
 function product(available: boolean, variants = [available]): string {
-  return JSON.stringify({ handle: PRODUCT_HANDLE, available, variants: variants.map((value) => ({ available: value })) });
+  return JSON.stringify({
+    "@type": "Product",
+    url: `https://semilac.dk/products/${PRODUCT_HANDLE}`,
+    offers: variants.map((value) => ({
+      "@type": "Offer",
+      availability: `http://schema.org/${value ? "InStock" : "OutOfStock"}`,
+    })),
+  });
 }
 
 test("selects the 10:00 Copenhagen cron in winter, summer, and on DST transition days", () => {
@@ -30,19 +37,32 @@ test("selects the 10:00 Copenhagen cron in winter, summer, and on DST transition
   assert.throws(() => isScheduleDue("0 10 * * *", new Date()), /Unsupported/u);
 });
 
-test("validates product identity, booleans, variants, and consistent stock status", () => {
-  assert.equal(parseAvailability(product(false)), false);
-  assert.equal(parseAvailability(product(true, [false, true])), true);
-  for (const body of [
-    "<html>Udsolgt</html>",
-    JSON.stringify({ handle: "other-product", available: true, variants: [{ available: true }] }),
-    JSON.stringify({ handle: PRODUCT_HANDLE, available: "false", variants: [{ available: false }] }),
-    product(false, []),
-    product(false, [true]),
-    product(true, [false]),
-    JSON.stringify({ handle: PRODUCT_HANDLE, available: true, variants: [null] }),
+test("reads structured stock offers for the exact product, ignoring unrelated page data", () => {
+  assert.equal(parseAvailability([product(false)]), false);
+  assert.equal(parseAvailability([product(true, [false, true])]), true);
+  assert.equal(parseAvailability([JSON.stringify({ "@type": "FAQPage" }), product(true)]), true);
+  const singleOffer = {
+    "@type": "Product",
+    url: `https://semilac.dk/products/${PRODUCT_HANDLE}`,
+    offers: { "@type": "Offer", availability: "https://schema.org/InStock" },
+  };
+  assert.equal(parseAvailability([JSON.stringify(singleOffer)]), true);
+});
+
+test("rejects verification pages, wrong products, missing offers, and unknown stock values", () => {
+  const base = { "@type": "Product", url: `https://semilac.dk/products/${PRODUCT_HANDLE}` };
+  for (const scripts of [
+    [],
+    ["<html>Verifying your connection...</html>"],
+    [JSON.stringify({ ...base, url: "https://semilac.dk/products/other", offers: [] })],
+    [product(false, [])],
+    [JSON.stringify(base)],
+    [JSON.stringify({ ...base, offers: [null] })],
+    [JSON.stringify({ ...base, offers: { "@type": "Offer", availability: "https://schema.org/PreOrder" } })],
+    [JSON.stringify({ ...base, offers: { "@type": "Offer", availability: "InStock" } })],
+    [product(false), product(true)],
   ]) {
-    assert.throws(() => parseAvailability(body), /invalid|format|inconsistent/u);
+    assert.throws(() => parseAvailability(scripts), /invalid|matching|offers|unsupported/u);
   }
 });
 
